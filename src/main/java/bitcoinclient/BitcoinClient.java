@@ -20,6 +20,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import org.lwjgl.glfw.GLFW;
 
 import java.time.LocalTime;
@@ -33,30 +34,43 @@ import java.util.regex.Pattern;
 
 public class BitcoinClient implements ClientModInitializer {
 
-    public static boolean fullbrightOn = false;
+    public static boolean alwaysSprintOn = false;
     public static boolean freelookOn = false;
     public static boolean zoomOn = false;
-    public static boolean jumpCoinOn = false;
+
+    public static boolean fullbrightOn = false;
+
+    public static boolean biomeOn = false;
+    public static boolean lightLevelOn = false;
+    public static boolean dayCounterOn = false;
+    public static boolean compassOn = false;
+    public static boolean spawnDirOn = false;
+
+    public static boolean durabilityOn = true;
+    public static boolean speedHudOn = false;
+    public static boolean effectsTimerOn = false;
+    public static boolean killCounterOn = false;
 
     public static boolean minimapOn = true;
-    public static boolean durabilityOn = true;
-    public static boolean coordsOn = false;
+    public static boolean sessionTimerOn = false;
     public static boolean fpsOn = false;
     public static boolean clockOn = false;
-    public static boolean compassOn = false;
-    public static boolean sessionTimerOn = false;
-    public static boolean dayCounterOn = false;
-    public static boolean speedHudOn = false;
-
-    public static boolean alwaysSprintOn = false;
-    public static boolean effectsTimerOn = false;
-    public static boolean killFxOn = false;
+    public static boolean coordsOn = false;
+    public static boolean jumpCoinOn = false;
+    public static int jumpCount = 0;
 
     public static boolean payAlertOn = true;
     public static boolean levelConfettiOn = false;
+    public static boolean killFxOn = false;
+    public static boolean mobAlertOn = false;
+    public static int mobAlertDistance = 32;
+    public static boolean lowHealthAlertOn = false;
+    public static boolean lowHungerAlertOn = false;
+    public static boolean potionEndingAlertOn = false;
+
+    public static int themeIndex = 0;
 
     private static boolean menuKeyWasDown = false;
-    private static boolean zoomKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
     private static boolean jumpKeyWasDown = false;
     private static final List<long[]> coins = new ArrayList<>();
@@ -81,6 +95,15 @@ public class BitcoinClient implements ClientModInitializer {
 
     private static final Map<Integer, Long> recentlyAttacked = new HashMap<>();
     private static final List<long[]> killFx = new ArrayList<>();
+    private static int totalKills = 0;
+
+    private static long mobAlertShownAt = -100000;
+    private static boolean mobWasNear = false;
+    private static boolean lowHealthArmed = true;
+    private static boolean lowHungerArmed = true;
+    private static long bigAlertShownAt = -100000;
+    private static String bigAlertText = "";
+    private static int bigAlertColor = 0xFFFFFFFF;
 
     private static final Pattern PAID = Pattern.compile(
             "^(\\.?\\w{2,16}) paid you \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
@@ -116,7 +139,7 @@ public class BitcoinClient implements ClientModInitializer {
         });
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (killFxOn) recentlyAttacked.put(entity.getId(), System.currentTimeMillis());
+            recentlyAttacked.put(entity.getId(), System.currentTimeMillis());
             return net.minecraft.util.ActionResult.PASS;
         });
 
@@ -130,6 +153,9 @@ public class BitcoinClient implements ClientModInitializer {
             updateSpeed(client);
             checkLevelUp(client);
             checkKills(client);
+            checkMobAlert(client);
+            checkHealthHunger(client);
+            checkPotionEnding(client);
         });
 
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "minimap"),
@@ -148,6 +174,8 @@ public class BitcoinClient implements ClientModInitializer {
                 (ctx, tick) -> renderKillFx(ctx));
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "confetti"),
                 (ctx, tick) -> renderConfetti(ctx));
+        HudElementRegistry.addLast(Identifier.of("bitcoinclient", "bigalert"),
+                (ctx, tick) -> renderBigAlert(ctx));
     }
 
     private static void openMenu() {
@@ -197,7 +225,6 @@ public class BitcoinClient implements ClientModInitializer {
             client.options.getFov().setValue(savedFov);
             fovSaved = false;
         }
-        zoomKeyWasDown = down;
     }
 
     private static void checkFreelookKey(MinecraftClient client) {
@@ -265,11 +292,95 @@ public class BitcoinClient implements ClientModInitializer {
             boolean dead = ent == null || ent.isRemoved()
                     || (ent instanceof LivingEntity le && le.getHealth() <= 0f);
             if (dead) {
+                totalKills++;
                 if (killFxOn) killFx.add(new long[]{now});
                 toRemove.add(e.getKey());
             }
         }
         for (Integer id : toRemove) recentlyAttacked.remove(id);
+    }
+
+    private static void checkMobAlert(MinecraftClient client) {
+        if (!mobAlertOn || client.player == null || client.world == null) return;
+        boolean near = false;
+        double maxSq = (double) mobAlertDistance * mobAlertDistance;
+        for (Entity e : client.world.getEntities()) {
+            if (e instanceof LivingEntity && e != client.player
+                    && !(e instanceof PlayerEntity)
+                    && client.player.squaredDistanceTo(e) <= maxSq) {
+                near = true;
+                break;
+            }
+        }
+        long now = System.currentTimeMillis();
+        if (near && !mobWasNear && now - mobAlertShownAt > 8000) {
+            mobAlertShownAt = now;
+            fireBigAlert("\u26A0 Mob nearby!", 0xFFFF5555);
+            client.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 0.6f);
+        }
+        mobWasNear = near;
+    }
+
+    private static void checkHealthHunger(MinecraftClient client) {
+        if (client.player == null) return;
+        if (lowHealthAlertOn) {
+            float hp = client.player.getHealth();
+            if (hp <= 6f && lowHealthArmed) {
+                lowHealthArmed = false;
+                fireBigAlert("\u2764 Low Health!", 0xFFFF3333);
+            } else if (hp > 10f) {
+                lowHealthArmed = true;
+            }
+        }
+        if (lowHungerAlertOn) {
+            int food = client.player.getHungerManager().getFoodLevel();
+            if (food <= 6 && lowHungerArmed) {
+                lowHungerArmed = false;
+                fireBigAlert("\uD83C\uDF57 Low Hunger!", 0xFFFFAA33);
+            } else if (food > 10) {
+                lowHungerArmed = true;
+            }
+        }
+    }
+
+    private static final java.util.Set<String> warnedEffects = new java.util.HashSet<>();
+
+    private static void checkPotionEnding(MinecraftClient client) {
+        if (!potionEndingAlertOn || client.player == null) return;
+        for (StatusEffectInstance effect : client.player.getStatusEffects()) {
+            String key;
+            try {
+                key = effect.getEffectType().value().getName().getString();
+            } catch (Exception e) {
+                key = String.valueOf(effect.hashCode());
+            }
+            if (effect.getDuration() <= 100 && effect.getDuration() > 0) {
+                if (!warnedEffects.contains(key)) {
+                    warnedEffects.add(key);
+                    fireBigAlert("\u23F3 " + key + " ending!", 0xFFAA88FF);
+                }
+            } else if (effect.getDuration() > 120) {
+                warnedEffects.remove(key);
+            }
+        }
+    }
+
+    private static void fireBigAlert(String text, int color) {
+        bigAlertText = text;
+        bigAlertColor = color;
+        bigAlertShownAt = System.currentTimeMillis();
+    }
+
+    private static void renderBigAlert(DrawContext ctx) {
+        long t = System.currentTimeMillis() - bigAlertShownAt;
+        if (t > 2500) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+        var font = client.textRenderer;
+        int a = t < 300 ? (int) (255 * t / 300f) : (t > 2200 ? (int) (255 * (2500 - t) / 300f) : 255);
+        a = Math.max(0, Math.min(255, a));
+        int cx = ctx.getScaledWindowWidth() / 2;
+        int y = ctx.getScaledWindowHeight() / 3;
+        ctx.drawCenteredTextWithShadow(font, bigAlertText, cx, y, (a << 24) | (bigAlertColor & 0xFFFFFF));
     }
 
     private static void renderMinimap(DrawContext ctx) {
@@ -364,6 +475,43 @@ public class BitcoinClient implements ClientModInitializer {
             ctx.drawTextWithShadow(font, "Day: " + day, x, y, 0xFF55FF55);
             y += 10;
         }
+        if (biomeOn) {
+            String biomeName = "Unknown";
+            try {
+                BlockPos pos = client.player.getBlockPos();
+                var entry = client.world.getBiome(pos);
+                var keyOpt = entry.getKey();
+                if (keyOpt.isPresent()) biomeName = keyOpt.get().getValue().getPath();
+            } catch (Exception ignored) {}
+            ctx.drawTextWithShadow(font, "Biome: " + biomeName, x, y, 0xFF88FFCC);
+            y += 10;
+        }
+        if (lightLevelOn) {
+            int light = 0;
+            try {
+                light = client.world.getLightLevel(client.player.getBlockPos());
+            } catch (Exception ignored) {}
+            ctx.drawTextWithShadow(font, "Light: " + light, x, y, 0xFFFFFFAA);
+            y += 10;
+        }
+        if (spawnDirOn) {
+            try {
+                BlockPos spawn = client.world.getSpawnPos();
+                double dx = spawn.getX() - client.player.getX();
+                double dz = spawn.getZ() - client.player.getZ();
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                double angle = Math.toDegrees(Math.atan2(dx, -dz));
+                if (angle < 0) angle += 360;
+                String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE", "S"};
+                String dir = dirs[(int) Math.round(angle / 45.0)];
+                ctx.drawTextWithShadow(font, String.format("Spawn: %s %.0fm", dir, dist), x, y, 0xFFCCAAFF);
+                y += 10;
+            } catch (Exception ignored) {}
+        }
+        if (killCounterOn) {
+            ctx.drawTextWithShadow(font, "Kills: " + totalKills, x, y, 0xFFFF8888);
+            y += 10;
+        }
     }
 
     private static void renderEffects(DrawContext ctx) {
@@ -388,12 +536,15 @@ public class BitcoinClient implements ClientModInitializer {
     }
 
     private static void checkJumpCoin(MinecraftClient client) {
-        if (!jumpCoinOn || client.getWindow() == null) return;
+        if (client.getWindow() == null) return;
         boolean down = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_SPACE);
         if (down && !jumpKeyWasDown) {
-            long now = System.currentTimeMillis();
-            for (int i = 0; i < 5; i++) {
-                coins.add(new long[]{now, (long) (Math.random() * 2000) - 1000});
+            jumpCount++;
+            if (jumpCoinOn) {
+                long now = System.currentTimeMillis();
+                for (int i = 0; i < 5; i++) {
+                    coins.add(new long[]{now, (long) (Math.random() * 2000) - 1000});
+                }
             }
         }
         jumpKeyWasDown = down;
