@@ -65,14 +65,17 @@ public class BcMenuScreen extends Screen {
                 new Row("\uD83D\uDD52", "Clock", () -> BitcoinClient.clockOn, v -> BitcoinClient.clockOn = v),
                 new Row("\uD83E\uDDED", "Compass", () -> BitcoinClient.compassOn, v -> BitcoinClient.compassOn = v),
                 new Row("\u23F3", "Session Timer", () -> BitcoinClient.sessionTimerOn, v -> BitcoinClient.sessionTimerOn = v),
-                new Row("\uD83D\uDCC6", "Day Counter", () -> BitcoinClient.dayCounterOn, v -> BitcoinClient.dayCounterOn = v)
+                new Row("\uD83D\uDCC6", "Day Counter", () -> BitcoinClient.dayCounterOn, v -> BitcoinClient.dayCounterOn = v),
+                new Row("\uD83D\uDC9F", "Speed HUD", () -> BitcoinClient.speedHudOn, v -> BitcoinClient.speedHudOn = v)
         ));
         categories.put("Player", List.of(
                 new Row("\uD83D\uDC5F", "Always Sprint", () -> BitcoinClient.alwaysSprintOn, v -> BitcoinClient.alwaysSprintOn = v),
-                new Row("\uD83E\uDDEA", "Effects Timer", () -> BitcoinClient.effectsTimerOn, v -> BitcoinClient.effectsTimerOn = v)
+                new Row("\uD83E\uDDEA", "Effects Timer", () -> BitcoinClient.effectsTimerOn, v -> BitcoinClient.effectsTimerOn = v),
+                new Row("\u2694", "Kill FX", () -> BitcoinClient.killFxOn, v -> BitcoinClient.killFxOn = v)
         ));
         categories.put("Alerts", List.of(
-                new Row("\uD83D\uDCB0", "Pay Alert", () -> BitcoinClient.payAlertOn, v -> BitcoinClient.payAlertOn = v)
+                new Row("\uD83D\uDCB0", "Pay Alert", () -> BitcoinClient.payAlertOn, v -> BitcoinClient.payAlertOn = v),
+                new Row("\uD83C\uDF89", "Level Up Confetti", () -> BitcoinClient.levelConfettiOn, v -> BitcoinClient.levelConfettiOn = v)
         ));
     }
 
