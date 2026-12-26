@@ -4,12 +4,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
@@ -27,18 +26,12 @@ public class BitcoinClient implements ClientModInitializer {
     public static boolean betterWaterOn = false;
     public static boolean betterLeavesOn = false;
 
-    private static KeyBinding menuKey;
+    private static boolean keyWasDown = false;
     private static double savedGamma = 1.0;
     private static boolean gammaSaved = false;
 
     @Override
     public void onInitializeClient() {
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.bitcoinclient.menu",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "BitcoinClient"));
-
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
                 dispatcher.register(ClientCommandManager.literal("bcmenu").executes(c -> {
                     openMenu();
@@ -46,9 +39,7 @@ public class BitcoinClient implements ClientModInitializer {
                 })));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (menuKey.wasPressed()) {
-                openMenu();
-            }
+            checkMenuKey(client);
             applyFullbright(client);
         });
 
@@ -56,6 +47,15 @@ public class BitcoinClient implements ClientModInitializer {
                 (ctx, tick) -> { if (minimapOn) renderMinimap(ctx); });
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "durability"),
                 (ctx, tick) -> { if (durabilityOn) renderDurability(ctx); });
+    }
+
+    private static void checkMenuKey(MinecraftClient client) {
+        if (client.getWindow() == null) return;
+        boolean down = InputUtil.isKeyPressed(client.getWindow().getHandle(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+        if (down && !keyWasDown) {
+            openMenu();
+        }
+        keyWasDown = down;
     }
 
     private static void openMenu() {
@@ -96,12 +96,19 @@ public class BitcoinClient implements ClientModInitializer {
         ctx.fill(px - 1, py - 1, px + 1, py + 1, 0xFFFFFFFF);
     }
 
+    private static final EquipmentSlot[] ARMOR = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+
     private static void renderDurability(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
         PlayerEntity p = client.player;
         if (p == null) return;
         List<ItemStack> stacks = new ArrayList<>();
-        p.getArmorItems().forEach(stacks::add);
+        for (EquipmentSlot slot : ARMOR) {
+            ItemStack stack = p.getEquippedStack(slot);
+            if (!stack.isEmpty()) stacks.add(stack);
+        }
         if (!p.getMainHandStack().isEmpty()) stacks.add(p.getMainHandStack());
 
         int x = 10;
