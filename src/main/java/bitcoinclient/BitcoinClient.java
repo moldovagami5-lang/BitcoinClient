@@ -51,7 +51,7 @@ public class BitcoinClient implements ClientModInitializer {
 
     private static void checkMenuKey(MinecraftClient client) {
         if (client.getWindow() == null) return;
-        boolean down = InputUtil.isKeyPressed(client.getWindow().getHandle(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+                boolean down = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
         if (down && !keyWasDown) {
             openMenu();
         }
