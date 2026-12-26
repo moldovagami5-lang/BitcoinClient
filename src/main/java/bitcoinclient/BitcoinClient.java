@@ -298,7 +298,11 @@ public class BitcoinClient implements ClientModInitializer {
             int color = ((int) (alpha * 255) << 24) | 0xFFD700;
             int size = 8;
             ctx.fill(cx - size, y - size, cx + size, y + size, color);
-            ctx.drawBorder(cx - size, y - size, size * 2, size * 2, 0xFF000000 | 0xFFFFFF);
+                        int bc = 0xFFFFFF00;
+            ctx.fill(cx - size, y - size, cx + size, y - size + 1, bc);
+            ctx.fill(cx - size, y + size - 1, cx + size, y + size, bc);
+            ctx.fill(cx - size, y - size, cx - size + 1, y + size, bc);
+            ctx.fill(cx + size - 1, y - size, cx + size, y + size, bc);
         }
     }
 }
