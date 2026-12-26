@@ -16,7 +16,6 @@ public class BcMenuScreen extends Screen {
 
     private static final int GOLD = 0xFFFFD700;
     private static final int GOLD_MID = 0xB0FFD700;
-    private static final int GOLD_SOFT = 0x50FFD700;
     private static final int GOLD_DARK = 0xFFAA8800;
     private static final int BG = 0xF0101010;
     private static final int SIDEBAR_BG = 0xF01A1A1A;
@@ -25,19 +24,27 @@ public class BcMenuScreen extends Screen {
     private static final int ON_COLOR = 0xFF3DDC3D;
     private static final int OFF_COLOR = 0xFF4A4A4A;
 
+    private static final int VISIBLE_ROWS = 5;
+
     private record Row(String icon, String label, Supplier<Boolean> get, Consumer<Boolean> set) {}
 
     private final Map<String, List<Row>> categories = new LinkedHashMap<>();
     private final Map<String, String> categoryIcons = new LinkedHashMap<>();
     private String selected;
+    private int scroll;
 
     protected BcMenuScreen() {
-        this("Visual");
+        this("Visual", 0);
     }
 
     protected BcMenuScreen(String selected) {
+        this(selected, 0);
+    }
+
+    protected BcMenuScreen(String selected, int scroll) {
         super(Text.of("BitcoinClient"));
         this.selected = selected;
+        this.scroll = scroll;
 
         categoryIcons.put("Visual", "\u2728");
         categoryIcons.put("HUD", "\uD83D\uDCCA");
@@ -70,9 +77,7 @@ public class BcMenuScreen extends Screen {
     @Override
     protected void init() {
         panelW = 350;
-        int maxRows = 0;
-        for (List<Row> list : categories.values()) maxRows = Math.max(maxRows, list.size());
-        panelH = titleH + maxRows * rowH + 24;
+        panelH = titleH + VISIBLE_ROWS * rowH + 24;
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
@@ -83,15 +88,20 @@ public class BcMenuScreen extends Screen {
             this.addDrawableChild(ButtonWidget.builder(
                     Text.literal((isSel ? "\u25B6 " : "  ") + icon + " " + cat)
                             .formatted(isSel ? Formatting.YELLOW : Formatting.GRAY),
-                    b -> { if (this.client != null) this.client.setScreen(new BcMenuScreen(cat)); }
+                    b -> { if (this.client != null) this.client.setScreen(new BcMenuScreen(cat, 0)); }
             ).dimensions(panelX + 6, cy, sidebarW - 12, 18).build());
             cy += 20;
         }
 
+        List<Row> all = categories.get(selected);
+        int maxScroll = Math.max(0, all.size() - VISIBLE_ROWS);
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
+        List<Row> visible = all.subList(scroll, Math.min(all.size(), scroll + VISIBLE_ROWS));
+
         int rx = panelX + sidebarW + 16;
         int ry = panelY + titleH + 8;
         int rowWidth = panelW - sidebarW - 32 - 46;
-        for (Row row : categories.get(selected)) {
+        for (Row row : visible) {
             boolean on = row.get().get();
             this.addDrawableChild(ButtonWidget.builder(
                     Text.literal(row.icon() + "  " + row.label()).formatted(Formatting.WHITE),
@@ -108,10 +118,23 @@ public class BcMenuScreen extends Screen {
             ).dimensions(rx + rowWidth + 6, ry, 40, 18).build());
             ry += rowH;
         }
+
+        if (all.size() > VISIBLE_ROWS) {
+            int arrowX = panelX + panelW - 20;
+            int arrowY = panelY + titleH + 4;
+            final int finalScroll = scroll;
+            this.addDrawableChild(ButtonWidget.builder(Text.literal("\u25B2"), b -> {
+                        if (this.client != null) this.client.setScreen(new BcMenuScreen(selected, finalScroll - 1));
+                    }).dimensions(arrowX, arrowY, 14, 14).build())
+                    .active = scroll > 0;
+            this.addDrawableChild(ButtonWidget.builder(Text.literal("\u25BC"), b -> {
+                        if (this.client != null) this.client.setScreen(new BcMenuScreen(selected, finalScroll + 1));
+                    }).dimensions(arrowX, panelY + panelH - 24, 14, 14).build())
+                    .active = scroll < maxScroll;
+        }
     }
 
     private void glowBorder(DrawContext ctx, int x, int y, int w, int h) {
-        ctx.fill(x - 6, y - 6, x + w + 6, y + h + 6, GOLD_SOFT & 0x30FFFFFF | 0x30000000);
         ctx.fill(x - 4, y - 4, x + w + 4, y + h + 4, 0x60FFD700);
         ctx.fill(x - 2, y - 2, x + w + 2, y + h + 2, GOLD_MID);
         ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, GOLD);
@@ -146,10 +169,12 @@ public class BcMenuScreen extends Screen {
             cy += 20;
         }
 
+        List<Row> all = categories.get(selected);
+        List<Row> visible = all.subList(scroll, Math.min(all.size(), scroll + VISIBLE_ROWS));
         int ry = panelY + titleH + 8;
         int rowAreaX = panelX + sidebarW + 8;
         int rowAreaW = panelW - sidebarW - 16;
-        for (Row row : categories.get(selected)) {
+        for (Row row : visible) {
             ctx.fill(rowAreaX, ry - 2, rowAreaX + rowAreaW, ry + 18, ROW_BG);
             ctx.fill(rowAreaX, ry - 2, rowAreaX + rowAreaW, ry - 1, 0x30FFD700);
             boolean on = row.get().get();
