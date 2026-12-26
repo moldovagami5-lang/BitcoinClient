@@ -6,11 +6,14 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.Perspective;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -22,7 +25,9 @@ import org.lwjgl.glfw.GLFW;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,17 +46,21 @@ public class BitcoinClient implements ClientModInitializer {
     public static boolean compassOn = false;
     public static boolean sessionTimerOn = false;
     public static boolean dayCounterOn = false;
+    public static boolean speedHudOn = false;
 
     public static boolean alwaysSprintOn = false;
     public static boolean effectsTimerOn = false;
+    public static boolean killFxOn = false;
 
     public static boolean payAlertOn = true;
+    public static boolean levelConfettiOn = false;
 
     private static boolean menuKeyWasDown = false;
     private static boolean zoomKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
     private static boolean jumpKeyWasDown = false;
     private static final List<long[]> coins = new ArrayList<>();
+    private static final List<long[]> confetti = new ArrayList<>();
 
     private static double savedGamma = 1.0;
     private static boolean gammaSaved = false;
@@ -63,6 +72,15 @@ public class BitcoinClient implements ClientModInitializer {
     private static boolean perspectiveSaved = false;
 
     private static long sessionStartMs = 0;
+
+    private static double lastX, lastY, lastZ;
+    private static boolean lastPosSet = false;
+    private static float currentSpeed = 0f;
+
+    private static int lastLevel = -1;
+
+    private static final Map<Integer, Long> recentlyAttacked = new HashMap<>();
+    private static final List<long[]> killFx = new ArrayList<>();
 
     private static final Pattern PAID = Pattern.compile(
             "^(\\.?\\w{2,16}) paid you \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
@@ -97,6 +115,11 @@ public class BitcoinClient implements ClientModInitializer {
             if (g.matches()) showPay(g.group(2), g.group(1));
         });
 
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (killFxOn) recentlyAttacked.put(entity.getId(), System.currentTimeMillis());
+            return net.minecraft.util.ActionResult.PASS;
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             checkMenuKey(client);
             applyFullbright(client);
@@ -104,6 +127,9 @@ public class BitcoinClient implements ClientModInitializer {
             checkFreelookKey(client);
             applyAlwaysSprint(client);
             checkJumpCoin(client);
+            updateSpeed(client);
+            checkLevelUp(client);
+            checkKills(client);
         });
 
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "minimap"),
@@ -118,6 +144,10 @@ public class BitcoinClient implements ClientModInitializer {
                 (ctx, tick) -> { if (jumpCoinOn) renderJumpCoins(ctx); });
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "payalert"),
                 (ctx, tick) -> renderPayAlert(ctx));
+        HudElementRegistry.addLast(Identifier.of("bitcoinclient", "killfx"),
+                (ctx, tick) -> renderKillFx(ctx));
+        HudElementRegistry.addLast(Identifier.of("bitcoinclient", "confetti"),
+                (ctx, tick) -> renderConfetti(ctx));
     }
 
     private static void openMenu() {
@@ -199,6 +229,49 @@ public class BitcoinClient implements ClientModInitializer {
         }
     }
 
+    private static void updateSpeed(MinecraftClient client) {
+        if (client.player == null) {
+            lastPosSet = false;
+            return;
+        }
+        double x = client.player.getX(), y = client.player.getY(), z = client.player.getZ();
+        if (lastPosSet) {
+            double dx = x - lastX, dy = y - lastY, dz = z - lastZ;
+            currentSpeed = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * 20f;
+        }
+        lastX = x; lastY = y; lastZ = z;
+        lastPosSet = true;
+    }
+
+    private static void checkLevelUp(MinecraftClient client) {
+        if (client.player == null) return;
+        int lvl = client.player.experienceLevel;
+        if (lastLevel >= 0 && lvl > lastLevel && levelConfettiOn) {
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < 40; i++) {
+                confetti.add(new long[]{now, (long) (Math.random() * 4000) - 2000, i % 5});
+            }
+        }
+        lastLevel = lvl;
+    }
+
+    private static void checkKills(MinecraftClient client) {
+        if (client.world == null) return;
+        long now = System.currentTimeMillis();
+        recentlyAttacked.entrySet().removeIf(e -> now - e.getValue() > 1500);
+        List<Integer> toRemove = new ArrayList<>();
+        for (Map.Entry<Integer, Long> e : recentlyAttacked.entrySet()) {
+            Entity ent = client.world.getEntityById(e.getKey());
+            boolean dead = ent == null || ent.isRemoved()
+                    || (ent instanceof LivingEntity le && le.getHealth() <= 0f);
+            if (dead) {
+                if (killFxOn) killFx.add(new long[]{now});
+                toRemove.add(e.getKey());
+            }
+        }
+        for (Integer id : toRemove) recentlyAttacked.remove(id);
+    }
+
     private static void renderMinimap(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
@@ -260,6 +333,10 @@ public class BitcoinClient implements ClientModInitializer {
         }
         if (fpsOn) {
             ctx.drawTextWithShadow(font, "FPS: " + client.getCurrentFps(), x, y, 0xFFFFFF55);
+            y += 10;
+        }
+        if (speedHudOn) {
+            ctx.drawTextWithShadow(font, String.format("Speed: %.1f b/s", currentSpeed), x, y, 0xFFFF9955);
             y += 10;
         }
         if (clockOn) {
@@ -349,6 +426,40 @@ public class BitcoinClient implements ClientModInitializer {
         }
     }
 
+    private static void renderKillFx(DrawContext ctx) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        long now = System.currentTimeMillis();
+        killFx.removeIf(c -> now - c[0] > 600);
+        if (killFx.isEmpty()) return;
+        int cx = ctx.getScaledWindowWidth() / 2;
+        int cy = ctx.getScaledWindowHeight() / 2;
+        var font = client.textRenderer;
+        for (long[] c : killFx) {
+            float t = (now - c[0]) / 600f;
+            int y = (int) (cy - 20 - t * 20);
+            int a = Math.max(0, Math.min(255, (int) ((1f - t) * 255)));
+            ctx.drawCenteredTextWithShadow(font, "+1 Kill", cx, y, (a << 24) | 0xFF5555);
+        }
+    }
+
+    private static final int[] CONFETTI_COLORS = {0xFFFF5555, 0xFF55FF55, 0xFF5599FF, 0xFFFFD700, 0xFFFF55FF};
+
+    private static void renderConfetti(DrawContext ctx) {
+        long now = System.currentTimeMillis();
+        confetti.removeIf(c -> now - c[0] > 1600);
+        if (confetti.isEmpty()) return;
+        int cx = ctx.getScaledWindowWidth() / 2;
+        for (long[] c : confetti) {
+            float t = (now - c[0]) / 1600f;
+            double seed = c[1] / 1000.0;
+            int x = (int) (cx + seed * 80);
+            int y = (int) (30 + t * 260 + Math.sin(t * 10 + seed) * 6);
+            int a = Math.max(0, Math.min(255, (int) ((1f - t) * 255)));
+            int color = (a << 24) | (CONFETTI_COLORS[(int) c[2]] & 0xFFFFFF);
+            ctx.fill(x - 3, y - 3, x + 3, y + 3, color);
+        }
+    }
+
     private static void showPay(String who, String amount) {
         payName = who + " paid you";
         payAmount = "$" + amount;
@@ -370,43 +481,43 @@ public class BitcoinClient implements ClientModInitializer {
         int cy = ctx.getScaledWindowHeight() / 4;
 
         if (t < 200) {
-            int flashA = (int) (60 * (1f - t / 200f));
+            int flashA = (int) (45 * (1f - t / 200f));
             ctx.fill(0, 0, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), (flashA << 24) | 0xFFD700);
         }
 
         float s = t / 1000f;
         ItemStack emerald = new ItemStack(Items.EMERALD);
         ItemStack gold = new ItemStack(Items.GOLD_INGOT);
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 48; i++) {
             double angle = i * 2.09;
-            double speed = 70 + (i % 7) * 28;
+            double speed = 55 + (i % 7) * 20;
             int x = (int) (cx + Math.cos(angle) * speed * s) - 8;
-            int y = (int) (cy + Math.sin(angle) * speed * s + 80 * s * s) - 8;
+            int y = (int) (cy + Math.sin(angle) * speed * s + 70 * s * s) - 8;
             ctx.drawItem(i % 2 == 0 ? emerald : gold, x, y);
         }
 
         float p = Math.min(1f, t / 300f) - 1f;
         float scale = 1f + 2.7f * p * p * p + 1.7f * p * p;
         scale *= Math.min(1f, (PAY_DURATION - t) / 300f);
-        scale = Math.max(0f, scale) * 1.4f;
+        scale = Math.max(0f, scale);
 
         var font = client.textRenderer;
-        int half = Math.max(font.getWidth(payName), font.getWidth(payAmount) * 2) + 16;
+        int half = Math.max(font.getWidth(payName), font.getWidth(payAmount) * 2) + 14;
 
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(cx, cy);
         ctx.getMatrices().scale(scale, scale);
 
-        ctx.fill(-half, -28, half, 32, 0xE0101010);
-        ctx.fill(-half, -30, half, -28, 0xFFFFD700);
-        ctx.fill(-half, 32, half, 34, 0xFFFFD700);
-        ctx.fill(-half - 2, -30, -half, 34, 0xFFFFD700);
-        ctx.fill(half, -30, half + 2, 34, 0xFFFFD700);
+        ctx.fill(-half, -24, half, 28, 0xE0101010);
+        ctx.fill(-half, -26, half, -24, 0xFFFFD700);
+        ctx.fill(-half, 28, half, 30, 0xFFFFD700);
+        ctx.fill(-half - 2, -26, -half, 30, 0xFFFFD700);
+        ctx.fill(half, -26, half + 2, 30, 0xFFFFD700);
 
-        ctx.getMatrices().scale(1.6f, 1.6f);
-        ctx.drawCenteredTextWithShadow(font, payName, 0, -11, 0xFFFFFFFF);
-        ctx.getMatrices().scale(2.1f, 2.1f);
-        ctx.drawCenteredTextWithShadow(font, payAmount, 0, 2, 0xFF55FF55);
+        ctx.getMatrices().scale(1.1f, 1.1f);
+        ctx.drawCenteredTextWithShadow(font, payName, 0, -9, 0xFFFFFFFF);
+        ctx.getMatrices().scale(1.5f, 1.5f);
+        ctx.drawCenteredTextWithShadow(font, payAmount, 0, 1, 0xFF55FF55);
 
         ctx.getMatrices().popMatrix();
     }
