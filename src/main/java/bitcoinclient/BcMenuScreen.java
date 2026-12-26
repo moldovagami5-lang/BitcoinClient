@@ -51,7 +51,7 @@ public class BcMenuScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        this.renderBackground(ctx, mouseX, mouseY, delta);
+        
         ctx.fill(panelX - 2, panelY - 2, panelX + panelW + 2, panelY + panelH + 2, YELLOW);
         ctx.fill(panelX, panelY, panelX + panelW, panelY + panelH, BLACK);
         ctx.fill(panelX, panelY, panelX + panelW, panelY + 36, PANEL);
