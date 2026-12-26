@@ -49,6 +49,7 @@ public class BcMenuScreen extends Screen {
         categoryIcons.put("Visual", "\u2728");
         categoryIcons.put("HUD", "\uD83D\uDCCA");
         categoryIcons.put("Player", "\uD83E\uDDCD");
+        categoryIcons.put("Alerts", "\uD83D\uDD14");
 
         categories.put("Visual", List.of(
                 new Row("\u2728", "Fullbright", () -> BitcoinClient.fullbrightOn, v -> BitcoinClient.fullbrightOn = v),
@@ -69,6 +70,9 @@ public class BcMenuScreen extends Screen {
         categories.put("Player", List.of(
                 new Row("\uD83D\uDC5F", "Always Sprint", () -> BitcoinClient.alwaysSprintOn, v -> BitcoinClient.alwaysSprintOn = v),
                 new Row("\uD83E\uDDEA", "Effects Timer", () -> BitcoinClient.effectsTimerOn, v -> BitcoinClient.effectsTimerOn = v)
+        ));
+        categories.put("Alerts", List.of(
+                new Row("\uD83D\uDCB0", "Pay Alert", () -> BitcoinClient.payAlertOn, v -> BitcoinClient.payAlertOn = v)
         ));
     }
 
@@ -132,6 +136,23 @@ public class BcMenuScreen extends Screen {
                     }).dimensions(arrowX, panelY + panelH - 24, 14, 14).build())
                     .active = scroll < maxScroll;
         }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        List<Row> all = categories.get(selected);
+        if (all.size() > VISIBLE_ROWS
+                && mouseX >= panelX + sidebarW && mouseX <= panelX + panelW
+                && mouseY >= panelY + titleH && mouseY <= panelY + panelH) {
+            int maxScroll = Math.max(0, all.size() - VISIBLE_ROWS);
+            int newScroll = scroll - (int) Math.signum(verticalAmount);
+            newScroll = Math.max(0, Math.min(newScroll, maxScroll));
+            if (newScroll != scroll && this.client != null) {
+                this.client.setScreen(new BcMenuScreen(selected, newScroll));
+            }
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     private void glowBorder(DrawContext ctx, int x, int y, int w, int h) {
