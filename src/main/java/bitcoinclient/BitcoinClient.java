@@ -44,7 +44,7 @@ public class BitcoinClient implements ClientModInitializer {
     private static boolean zoomKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
     private static boolean jumpKeyWasDown = false;
-    private static final java.util.List<long[]> coins = new java.util.ArrayList<>();
+    private static final List<long[]> coins = new ArrayList<>();
 
     private static double savedGamma = 1.0;
     private static boolean gammaSaved = false;
@@ -174,6 +174,7 @@ public class BitcoinClient implements ClientModInitializer {
         int x0 = ctx.getScaledWindowWidth() - size - 10;
         int y0 = 10;
         ctx.fill(x0 - 2, y0 - 2, x0 + size + 2, y0 + size + 2, 0xB0000000);
+        ctx.fill(x0 - 2, y0 - 2, x0 + size + 2, y0 - 1, 0xFFFFD700);
         ctx.fill(x0, y0, x0 + size, y0 + size, 0x4000FF00);
         int cx = x0 + size / 2;
         int cy = y0 + size / 2;
@@ -278,31 +279,41 @@ public class BitcoinClient implements ClientModInitializer {
     }
 
     private static void checkJumpCoin(MinecraftClient client) {
-        if (client.getWindow() == null) return;
+        if (!jumpCoinOn || client.getWindow() == null) return;
         boolean down = InputUtil.isKeyPressed(client.getWindow(), GLFW.GLFW_KEY_SPACE);
-        if (jumpCoinOn && down && !jumpKeyWasDown && client.player != null && client.player.isOnGround()) {
-            coins.add(new long[]{System.currentTimeMillis()});
+        if (down && !jumpKeyWasDown) {
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < 5; i++) {
+                coins.add(new long[]{now, (long) (Math.random() * 2000) - 1000});
+            }
         }
         jumpKeyWasDown = down;
     }
 
     private static void renderJumpCoins(DrawContext ctx) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return;
         long now = System.currentTimeMillis();
         int cx = ctx.getScaledWindowWidth() / 2;
-        int groundY = ctx.getScaledWindowHeight() / 2 + 40;
-        coins.removeIf(c -> now - c[0] > 700);
+        int baseY = ctx.getScaledWindowHeight() - 60;
+        coins.removeIf(c -> now - c[0] > 900);
         for (long[] c : coins) {
-            float t = (now - c[0]) / 700f;
-            int y = (int) (groundY - Math.sin(t * Math.PI) * 30);
+            float t = (now - c[0]) / 900f;
+            double seed = c[1] / 1000.0;
+            int x = (int) (cx + seed * 40);
+            int y = (int) (baseY - Math.sin(t * Math.PI) * (50 + Math.abs(seed) * 20) + t * 25);
             float alpha = 1f - t;
-            int color = ((int) (alpha * 255) << 24) | 0xFFD700;
-            int size = 8;
-            ctx.fill(cx - size, y - size, cx + size, y + size, color);
-                        int bc = 0xFFFFFF00;
-            ctx.fill(cx - size, y - size, cx + size, y - size + 1, bc);
-            ctx.fill(cx - size, y + size - 1, cx + size, y + size, bc);
-            ctx.fill(cx - size, y - size, cx - size + 1, y + size, bc);
-            ctx.fill(cx + size - 1, y - size, cx + size, y + size, bc);
+            int a = Math.max(0, Math.min(255, (int) (alpha * 255)));
+            int fillColor = (a << 24) | 0xFFD700;
+            int borderColor = (a << 24) | 0xFFFFFF00;
+            int size = 7;
+            ctx.fill(x - size, y - size, x + size, y + size, fillColor);
+            ctx.fill(x - size, y - size, x + size, y - size + 1, borderColor);
+            ctx.fill(x - size, y + size - 1, x + size, y + size, borderColor);
+            ctx.fill(x - size, y - size, x - size + 1, y + size, borderColor);
+            ctx.fill(x + size - 1, y - size, x + size, y + size, borderColor);
+            var font = client.textRenderer;
+            ctx.drawCenteredTextWithShadow(font, "$", x, y - 4, (a << 24) | 0x552200);
         }
     }
 }
