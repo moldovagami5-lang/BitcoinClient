@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -13,6 +14,8 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
@@ -20,6 +23,8 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class BitcoinClient implements ClientModInitializer {
 
@@ -40,6 +45,8 @@ public class BitcoinClient implements ClientModInitializer {
     public static boolean alwaysSprintOn = false;
     public static boolean effectsTimerOn = false;
 
+    public static boolean payAlertOn = true;
+
     private static boolean menuKeyWasDown = false;
     private static boolean zoomKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
@@ -57,6 +64,15 @@ public class BitcoinClient implements ClientModInitializer {
 
     private static long sessionStartMs = 0;
 
+    private static final Pattern PAID = Pattern.compile(
+            "^(\\.?\\w{2,16}) paid you \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GOT = Pattern.compile(
+            "^SMP\\h*\\u00BB\\h*You received \\$\\h*([\\d.,]+[KMBT]?) from (\\.?\\w{2,16})\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final long PAY_DURATION = 3500;
+    private static String payName = "";
+    private static String payAmount = "";
+    private static long payStart = -1;
+
     @Override
     public void onInitializeClient() {
         sessionStartMs = System.currentTimeMillis();
@@ -66,6 +82,20 @@ public class BitcoinClient implements ClientModInitializer {
                     openMenu();
                     return 1;
                 })));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
+                dispatcher.register(ClientCommandManager.literal("bcpaytest").executes(c -> {
+                    showPay("Steve", "10M");
+                    return 1;
+                })));
+
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!payAlertOn) return;
+            String line = message.getString().replaceAll("\u00a7.", "").trim();
+            Matcher m = PAID.matcher(line);
+            if (m.matches()) showPay(m.group(1), m.group(2));
+            Matcher g = GOT.matcher(line);
+            if (g.matches()) showPay(g.group(2), g.group(1));
+        });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             checkMenuKey(client);
@@ -86,6 +116,8 @@ public class BitcoinClient implements ClientModInitializer {
                 (ctx, tick) -> { if (effectsTimerOn) renderEffects(ctx); });
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "jumpcoin"),
                 (ctx, tick) -> { if (jumpCoinOn) renderJumpCoins(ctx); });
+        HudElementRegistry.addLast(Identifier.of("bitcoinclient", "payalert"),
+                (ctx, tick) -> renderPayAlert(ctx));
     }
 
     private static void openMenu() {
@@ -315,5 +347,67 @@ public class BitcoinClient implements ClientModInitializer {
             var font = client.textRenderer;
             ctx.drawCenteredTextWithShadow(font, "$", x, y - 4, (a << 24) | 0x552200);
         }
+    }
+
+    private static void showPay(String who, String amount) {
+        payName = who + " paid you";
+        payAmount = "$" + amount;
+        payStart = System.currentTimeMillis();
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player != null) {
+            client.player.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 1f, 1f);
+            client.player.playSound(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 0.7f);
+        }
+    }
+
+    private static void renderPayAlert(DrawContext ctx) {
+        if (payStart < 0) return;
+        long t = System.currentTimeMillis() - payStart;
+        if (t > PAY_DURATION) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        int cx = ctx.getScaledWindowWidth() / 2;
+        int cy = ctx.getScaledWindowHeight() / 4;
+
+        if (t < 200) {
+            int flashA = (int) (60 * (1f - t / 200f));
+            ctx.fill(0, 0, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), (flashA << 24) | 0xFFD700);
+        }
+
+        float s = t / 1000f;
+        ItemStack emerald = new ItemStack(Items.EMERALD);
+        ItemStack gold = new ItemStack(Items.GOLD_INGOT);
+        for (int i = 0; i < 60; i++) {
+            double angle = i * 2.09;
+            double speed = 70 + (i % 7) * 28;
+            int x = (int) (cx + Math.cos(angle) * speed * s) - 8;
+            int y = (int) (cy + Math.sin(angle) * speed * s + 80 * s * s) - 8;
+            ctx.drawItem(i % 2 == 0 ? emerald : gold, x, y);
+        }
+
+        float p = Math.min(1f, t / 300f) - 1f;
+        float scale = 1f + 2.7f * p * p * p + 1.7f * p * p;
+        scale *= Math.min(1f, (PAY_DURATION - t) / 300f);
+        scale = Math.max(0f, scale) * 1.4f;
+
+        var font = client.textRenderer;
+        int half = Math.max(font.getWidth(payName), font.getWidth(payAmount) * 2) + 16;
+
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(cx, cy);
+        ctx.getMatrices().scale(scale, scale);
+
+        ctx.fill(-half, -28, half, 32, 0xE0101010);
+        ctx.fill(-half, -30, half, -28, 0xFFFFD700);
+        ctx.fill(-half, 32, half, 34, 0xFFFFD700);
+        ctx.fill(-half - 2, -30, -half, 34, 0xFFFFD700);
+        ctx.fill(half, -30, half + 2, 34, 0xFFFFD700);
+
+        ctx.getMatrices().scale(1.6f, 1.6f);
+        ctx.drawCenteredTextWithShadow(font, payName, 0, -11, 0xFFFFFFFF);
+        ctx.getMatrices().scale(2.1f, 2.1f);
+        ctx.drawCenteredTextWithShadow(font, payAmount, 0, 2, 0xFF55FF55);
+
+        ctx.getMatrices().popMatrix();
     }
 }
