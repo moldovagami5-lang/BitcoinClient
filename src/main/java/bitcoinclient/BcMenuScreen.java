@@ -30,19 +30,30 @@ public class BcMenuScreen extends Screen {
     protected BcMenuScreen(String selected) {
         super(Text.of("BitcoinClient"));
         this.selected = selected;
+
         categories.put("Visual", List.of(
-                new Row("Freelook", () -> BitcoinClient.freelookOn, v -> BitcoinClient.freelookOn = v),
                 new Row("Fullbright", () -> BitcoinClient.fullbrightOn, v -> BitcoinClient.fullbrightOn = v),
-                new Row("Better Water", () -> BitcoinClient.betterWaterOn, v -> BitcoinClient.betterWaterOn = v),
-                new Row("Better Leaves", () -> BitcoinClient.betterLeavesOn, v -> BitcoinClient.betterLeavesOn = v)
+                new Row("Freelook (hold C)", () -> BitcoinClient.freelookOn, v -> BitcoinClient.freelookOn = v),
+                new Row("Zoom (hold Z)", () -> BitcoinClient.zoomOn, v -> BitcoinClient.zoomOn = v),
+                new Row("Jump Coin", () -> BitcoinClient.jumpCoinOn, v -> BitcoinClient.jumpCoinOn = v)
         ));
         categories.put("HUD", List.of(
                 new Row("Minimap", () -> BitcoinClient.minimapOn, v -> BitcoinClient.minimapOn = v),
-                new Row("Durability HUD", () -> BitcoinClient.durabilityOn, v -> BitcoinClient.durabilityOn = v)
+                new Row("Durability HUD", () -> BitcoinClient.durabilityOn, v -> BitcoinClient.durabilityOn = v),
+                new Row("Coordinates", () -> BitcoinClient.coordsOn, v -> BitcoinClient.coordsOn = v),
+                new Row("FPS Counter", () -> BitcoinClient.fpsOn, v -> BitcoinClient.fpsOn = v),
+                new Row("Clock", () -> BitcoinClient.clockOn, v -> BitcoinClient.clockOn = v),
+                new Row("Compass", () -> BitcoinClient.compassOn, v -> BitcoinClient.compassOn = v),
+                new Row("Session Timer", () -> BitcoinClient.sessionTimerOn, v -> BitcoinClient.sessionTimerOn = v),
+                new Row("Day Counter", () -> BitcoinClient.dayCounterOn, v -> BitcoinClient.dayCounterOn = v)
+        ));
+        categories.put("Player", List.of(
+                new Row("Always Sprint", () -> BitcoinClient.alwaysSprintOn, v -> BitcoinClient.alwaysSprintOn = v),
+                new Row("Effects Timer", () -> BitcoinClient.effectsTimerOn, v -> BitcoinClient.effectsTimerOn = v)
         ));
     }
 
-    private int panelX, panelY, panelW, panelH, sidebarW = 110, rowH = 24, titleH = 30;
+    private int panelX, panelY, panelW, panelH, sidebarW = 110, rowH = 20, titleH = 30;
 
     @Override
     protected void init() {
