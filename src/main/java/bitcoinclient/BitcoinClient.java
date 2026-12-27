@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -73,6 +74,10 @@ public class BitcoinClient implements ClientModInitializer {
 
     public static int themeIndex = 0;
 
+    public static boolean profitTrackerOn = false;
+    public static boolean payConfirmOn = false;
+    public static double netProfit = 0;
+
     private static boolean menuKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
     private static boolean jumpKeyWasDown = false;
@@ -114,6 +119,13 @@ public class BitcoinClient implements ClientModInitializer {
             "^(\\.?\\w{2,16}) paid you \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern GOT = Pattern.compile(
             "^SMP\\h*\\u00BB\\h*You received \\$\\h*([\\d.,]+[KMBT]?) from (\\.?\\w{2,16})\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern YOU_PAID = Pattern.compile(
+            "^You paid (\\.?\\w{2,16}) \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern YOU_SOLD = Pattern.compile(
+            "^.*[Ss]old.*for \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PAY_CMD = Pattern.compile(
+            "^pay (\\.?\\w{2,16}) ([\\d.,]+[KMBT]?)$", Pattern.CASE_INSENSITIVE);
+
     private static final long PAY_DURATION = 3500;
     private static String payName = "";
     private static String payAmount = "";
@@ -135,12 +147,36 @@ public class BitcoinClient implements ClientModInitializer {
                 })));
 
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!payAlertOn) return;
             String line = message.getString().replaceAll("\u00a7.", "").trim();
-            Matcher m = PAID.matcher(line);
-            if (m.matches()) showPay(m.group(1), m.group(2));
-            Matcher g = GOT.matcher(line);
-            if (g.matches()) showPay(g.group(2), g.group(1));
+            if (payAlertOn) {
+                Matcher m = PAID.matcher(line);
+                if (m.matches()) showPay(m.group(1), m.group(2));
+                Matcher g = GOT.matcher(line);
+                if (g.matches()) showPay(g.group(2), g.group(1));
+            }
+            if (profitTrackerOn) {
+                Matcher gIn = GOT.matcher(line);
+                if (gIn.matches()) netProfit += parseMoney(gIn.group(1));
+                Matcher mIn = PAID.matcher(line);
+                if (mIn.matches()) netProfit += parseMoney(mIn.group(2));
+                Matcher outPay = YOU_PAID.matcher(line);
+                if (outPay.matches()) netProfit -= parseMoney(outPay.group(2));
+                Matcher sold = YOU_SOLD.matcher(line);
+                if (sold.matches()) netProfit += parseMoney(sold.group(1));
+            }
+        });
+
+        ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
+            if (!payConfirmOn) return true;
+            Matcher pc = PAY_CMD.matcher(command.trim());
+            if (pc.matches()) {
+                String name = pc.group(1);
+                String amount = pc.group(2);
+                MinecraftClient client = MinecraftClient.getInstance();
+                client.setScreen(new PayConfirmScreen(name, amount, "/" + command));
+                return false;
+            }
+            return true;
         });
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
@@ -190,6 +226,8 @@ public class BitcoinClient implements ClientModInitializer {
                 (ctx, tick) -> renderConfetti(ctx));
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "bigalert"),
                 (ctx, tick) -> renderBigAlert(ctx));
+        HudElementRegistry.addLast(Identifier.of("bitcoinclient", "profittracker"),
+                (ctx, tick) -> renderProfitTracker(ctx));
     }
 
     private static void openMenu() {
@@ -433,6 +471,44 @@ public class BitcoinClient implements ClientModInitializer {
         ctx.drawCenteredTextWithShadow(font, text, cx, y, 0xFFFFD700);
     }
 
+    private static double parseMoney(String raw) {
+        raw = raw.replace(",", "");
+        double mult = 1;
+        char last = raw.isEmpty() ? ' ' : Character.toUpperCase(raw.charAt(raw.length() - 1));
+        if (last == 'K') mult = 1_000;
+        else if (last == 'M') mult = 1_000_000;
+        else if (last == 'B') mult = 1_000_000_000;
+        else if (last == 'T') mult = 1_000_000_000_000.0;
+        if (mult != 1) raw = raw.substring(0, raw.length() - 1);
+        try {
+            return Double.parseDouble(raw) * mult;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static String formatMoney(double v) {
+        double av = Math.abs(v);
+        String sign = v < 0 ? "-" : "";
+        if (av >= 1_000_000_000_000.0) return sign + String.format("%.2fT", av / 1_000_000_000_000.0);
+        if (av >= 1_000_000_000.0) return sign + String.format("%.2fB", av / 1_000_000_000.0);
+        if (av >= 1_000_000.0) return sign + String.format("%.2fM", av / 1_000_000.0);
+        if (av >= 1_000.0) return sign + String.format("%.2fK", av / 1_000.0);
+        return sign + String.format("%.0f", av);
+    }
+
+    private static void renderProfitTracker(DrawContext ctx) {
+        if (!profitTrackerOn) return;
+        var font = MinecraftClient.getInstance().textRenderer;
+        String text = "Profit: " + (netProfit >= 0 ? "+" : "") + "$" + formatMoney(netProfit);
+        int color = netProfit >= 0 ? 0xFF55FF55 : 0xFFFF5555;
+        int x = ctx.getScaledWindowWidth() / 2;
+        int y = 2;
+        int half = font.getWidth(text) / 2 + 6;
+        ctx.fill(x - half, y, x + half, y + 11, 0xA0101010);
+        ctx.drawCenteredTextWithShadow(font, text, x, y + 2, color);
+    }
+
     private static void renderMinimap(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
@@ -449,6 +525,9 @@ public class BitcoinClient implements ClientModInitializer {
         int px = (int) (cx + Math.sin(rad) * 6);
         int py = (int) (cy - Math.cos(rad) * 6);
         ctx.fill(px - 1, py - 1, px + 1, py + 1, 0xFFFFFFFF);
+
+        var font = client.textRenderer;
+        ctx.drawCenteredTextWithShadow(font, "N", cx, y0 + 1, 0xFFFF5555);
     }
 
     private static final EquipmentSlot[] ARMOR = {
