@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.Perspective;
@@ -39,6 +41,7 @@ public class BitcoinClient implements ClientModInitializer {
     public static boolean zoomOn = false;
 
     public static boolean fullbrightOn = false;
+    public static boolean titleScreenFxOn = true;
 
     public static boolean biomeOn = false;
     public static boolean lightLevelOn = false;
@@ -75,6 +78,8 @@ public class BitcoinClient implements ClientModInitializer {
     private static boolean jumpKeyWasDown = false;
     private static final List<long[]> coins = new ArrayList<>();
     private static final List<long[]> confetti = new ArrayList<>();
+    private static final List<double[]> titleCoins = new ArrayList<>();
+    private static long lastTitleSpawn = 0;
 
     private static double savedGamma = 1.0;
     private static boolean gammaSaved = false;
@@ -143,6 +148,14 @@ public class BitcoinClient implements ClientModInitializer {
             return net.minecraft.util.ActionResult.PASS;
         });
 
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof TitleScreen) {
+                ScreenEvents.afterRender(screen).register((s2, ctx, mouseX, mouseY, delta) -> {
+                    if (titleScreenFxOn) renderTitleOverlay(ctx);
+                });
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             checkMenuKey(client);
             applyFullbright(client);
@@ -156,6 +169,7 @@ public class BitcoinClient implements ClientModInitializer {
             checkMobAlert(client);
             checkHealthHunger(client);
             checkPotionEnding(client);
+            updateTitleCoins(client);
         });
 
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "minimap"),
@@ -381,6 +395,42 @@ public class BitcoinClient implements ClientModInitializer {
         int cx = ctx.getScaledWindowWidth() / 2;
         int y = ctx.getScaledWindowHeight() / 3;
         ctx.drawCenteredTextWithShadow(font, bigAlertText, cx, y, (a << 24) | (bigAlertColor & 0xFFFFFF));
+    }
+
+    private static void updateTitleCoins(MinecraftClient client) {
+        if (!titleScreenFxOn || !(client.currentScreen instanceof TitleScreen)) return;
+        long now = System.currentTimeMillis();
+        if (now - lastTitleSpawn > 250) {
+            lastTitleSpawn = now;
+            titleCoins.add(new double[]{Math.random(), -0.05, 0.15 + Math.random() * 0.15});
+        }
+        for (double[] c : titleCoins) c[1] += c[2] * 0.05;
+        titleCoins.removeIf(c -> c[1] > 1.1);
+        if (titleCoins.size() > 60) titleCoins.subList(0, titleCoins.size() - 60).clear();
+    }
+
+    private static void renderTitleOverlay(DrawContext ctx) {
+        int w = ctx.getScaledWindowWidth();
+        int h = ctx.getScaledWindowHeight();
+        ItemStack gold = new ItemStack(Items.GOLD_INGOT);
+        ItemStack emerald = new ItemStack(Items.EMERALD);
+        int i = 0;
+        for (double[] c : titleCoins) {
+            int x = (int) (c[0] * w) - 8;
+            int y = (int) (c[1] * h) - 8;
+            ctx.drawItem(i % 2 == 0 ? gold : emerald, x, y);
+            i++;
+        }
+
+        var font = MinecraftClient.getInstance().textRenderer;
+        String text = "\u20BF BITCOIN CLIENT \u20BF";
+        int cx = w / 2;
+        int y = 8;
+        int half = font.getWidth(text) / 2 + 10;
+        ctx.fill(cx - half, y - 2, cx + half, y + 12, 0xA0101010);
+        ctx.fill(cx - half, y - 2, cx + half, y - 1, 0xFFFFD700);
+        ctx.fill(cx - half, y + 11, cx + half, y + 12, 0xFFFFD700);
+        ctx.drawCenteredTextWithShadow(font, text, cx, y, 0xFFFFD700);
     }
 
     private static void renderMinimap(DrawContext ctx) {
