@@ -57,6 +57,7 @@ public class BcMenuScreen extends Screen {
         categoryIcons.put("Player", "\uD83E\uDDCD");
         categoryIcons.put("Misc", "\uD83E\uDDF0");
         categoryIcons.put("Alerts", "\uD83D\uDD14");
+        categoryIcons.put("Economy", "\uD83D\uDCB5");
         categoryIcons.put("Config", "\u2699");
 
         categories.put("Movement", List.of(
@@ -73,7 +74,7 @@ public class BcMenuScreen extends Screen {
                 new Row("\uD83D\uDCA1", "Light Level", () -> BitcoinClient.lightLevelOn, v -> BitcoinClient.lightLevelOn = v),
                 new Row("\uD83D\uDCC6", "Day Counter", () -> BitcoinClient.dayCounterOn, v -> BitcoinClient.dayCounterOn = v),
                 new Row("\uD83E\uDDED", "Compass", () -> BitcoinClient.compassOn, v -> BitcoinClient.compassOn = v),
-                new Row("\uD83C\uDFE0", "Playtime Days", () -> BitcoinClient.spawnDirOn, v -> BitcoinClient.spawnDirOn = v)
+                new Row("\uD83C\uDFE0", "Spawn Direction", () -> BitcoinClient.spawnDirOn, v -> BitcoinClient.spawnDirOn = v)
         ));
         categories.put("Player", List.of(
                 new Row("\uD83D\uDEE1", "Durability HUD", () -> BitcoinClient.durabilityOn, v -> BitcoinClient.durabilityOn = v),
@@ -97,6 +98,10 @@ public class BcMenuScreen extends Screen {
                 new Row("\u2764", "Low Health Alert", () -> BitcoinClient.lowHealthAlertOn, v -> BitcoinClient.lowHealthAlertOn = v),
                 new Row("\uD83C\uDF57", "Low Hunger Alert", () -> BitcoinClient.lowHungerAlertOn, v -> BitcoinClient.lowHungerAlertOn = v),
                 new Row("\u23F3", "Potion Ending Alert", () -> BitcoinClient.potionEndingAlertOn, v -> BitcoinClient.potionEndingAlertOn = v)
+        ));
+        categories.put("Economy", List.of(
+                new Row("\uD83D\uDCC8", "Profit Tracker", () -> BitcoinClient.profitTrackerOn, v -> BitcoinClient.profitTrackerOn = v),
+                new Row("\u2705", "Pay Confirm", () -> BitcoinClient.payConfirmOn, v -> BitcoinClient.payConfirmOn = v)
         ));
     }
 
