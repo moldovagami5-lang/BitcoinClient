@@ -65,7 +65,8 @@ public class BcMenuScreen extends Screen {
                 new Row("\uD83D\uDD0D", "Zoom (hold Z)", () -> BitcoinClient.zoomOn, v -> BitcoinClient.zoomOn = v)
         ));
         categories.put("Render", List.of(
-                new Row("\u2728", "Fullbright", () -> BitcoinClient.fullbrightOn, v -> BitcoinClient.fullbrightOn = v)
+                new Row("\u2728", "Fullbright", () -> BitcoinClient.fullbrightOn, v -> BitcoinClient.fullbrightOn = v),
+                new Row("\uD83C\uDFE0", "Title Screen FX", () -> BitcoinClient.titleScreenFxOn, v -> BitcoinClient.titleScreenFxOn = v)
         ));
         categories.put("World", List.of(
                 new Row("\uD83C\uDF34", "Biome", () -> BitcoinClient.biomeOn, v -> BitcoinClient.biomeOn = v),
