@@ -494,25 +494,25 @@ public class BitcoinClient implements ClientModInitializer {
             ctx.drawTextWithShadow(font, "Light: " + light, x, y, 0xFFFFFFAA);
             y += 10;
         }
-        if (spawnDirOn) {
+                if (spawnDirOn) {
             try {
-                BlockPos spawn = client.world.getSpawnPos();
-                double dx = spawn.getX() - client.player.getX();
-                double dz = spawn.getZ() - client.player.getZ();
-                double dist = Math.sqrt(dx * dx + dz * dz);
-                double angle = Math.toDegrees(Math.atan2(dx, -dz));
-                if (angle < 0) angle += 360;
-                String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE", "S"};
-                String dir = dirs[(int) Math.round(angle / 45.0)];
-                ctx.drawTextWithShadow(font, String.format("Spawn: %s %.0fm", dir, dist), x, y, 0xFFCCAAFF);
-                y += 10;
+                BlockPos spawn = client.player.getSpawnPointPosition();
+                if (spawn != null) {
+                    double dx = spawn.getX() - client.player.getX();
+                    double dz = spawn.getZ() - client.player.getZ();
+                    double dist = Math.sqrt(dx * dx + dz * dz);
+                    double angle = Math.toDegrees(Math.atan2(dx, -dz));
+                    if (angle < 0) angle += 360;
+                    String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE", "S"};
+                    String dir = dirs[(int) Math.round(angle / 45.0)];
+                    ctx.drawTextWithShadow(font, String.format("Spawn: %s %.0fm", dir, dist), x, y, 0xFFCCAAFF);
+                    y += 10;
+                } else {
+                    ctx.drawTextWithShadow(font, "Spawn: not set (no bed)", x, y, 0xFFCCAAFF);
+                    y += 10;
+                }
             } catch (Exception ignored) {}
         }
-        if (killCounterOn) {
-            ctx.drawTextWithShadow(font, "Kills: " + totalKills, x, y, 0xFFFF8888);
-            y += 10;
-        }
-    }
 
     private static void renderEffects(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
