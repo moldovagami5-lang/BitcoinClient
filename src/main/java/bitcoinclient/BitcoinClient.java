@@ -495,8 +495,8 @@ public class BitcoinClient implements ClientModInitializer {
             y += 10;
         }
         if (spawnDirOn) {
-            long day = client.world.getTimeOfDay() / 24000;
-            ctx.drawTextWithShadow(font, "Playtime: Day " + day, x, y, 0xFFCCAAFF);
+            long day2 = client.world.getTimeOfDay() / 24000;
+            ctx.drawTextWithShadow(font, "Playtime: Day " + day2, x, y, 0xFFCCAAFF);
             y += 10;
         }
         if (killCounterOn) {
@@ -505,7 +505,6 @@ public class BitcoinClient implements ClientModInitializer {
         }
     }
 
-    private static void renderEffects(DrawContext ctx) {
     private static void renderEffects(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
         PlayerEntity p = client.player;
