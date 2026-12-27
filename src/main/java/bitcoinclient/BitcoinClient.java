@@ -494,7 +494,7 @@ public class BitcoinClient implements ClientModInitializer {
             ctx.drawTextWithShadow(font, "Light: " + light, x, y, 0xFFFFFFAA);
             y += 10;
         }
-                if (spawnDirOn) {
+        if (spawnDirOn) {
             try {
                 BlockPos spawn = client.player.getSpawnPointPosition();
                 if (spawn != null) {
@@ -513,6 +513,11 @@ public class BitcoinClient implements ClientModInitializer {
                 }
             } catch (Exception ignored) {}
         }
+        if (killCounterOn) {
+            ctx.drawTextWithShadow(font, "Kills: " + totalKills, x, y, 0xFFFF8888);
+            y += 10;
+        }
+    }
 
     private static void renderEffects(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
