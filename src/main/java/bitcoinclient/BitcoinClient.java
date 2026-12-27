@@ -499,7 +499,13 @@ public class BitcoinClient implements ClientModInitializer {
             ctx.drawTextWithShadow(font, "Playtime: Day " + day, x, y, 0xFFCCAAFF);
             y += 10;
         }
+        if (killCounterOn) {
+            ctx.drawTextWithShadow(font, "Kills: " + totalKills, x, y, 0xFFFF8888);
+            y += 10;
+        }
+    }
 
+    private static void renderEffects(DrawContext ctx) {
     private static void renderEffects(DrawContext ctx) {
         MinecraftClient client = MinecraftClient.getInstance();
         PlayerEntity p = client.player;
