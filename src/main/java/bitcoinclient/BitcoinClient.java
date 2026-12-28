@@ -125,9 +125,11 @@ public class BitcoinClient implements ClientModInitializer {
     private static final Pattern GOT = Pattern.compile(
             "^SMP\\h*\\u00BB\\h*You received \\$\\h*([\\d.,]+[KMBT]?) from (\\.?\\w{2,16})\\.?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern YOU_PAID = Pattern.compile(
-            "^You paid (\\.?\\w{2,16}) \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
+            "^You paid (\\.?\\w{2,16}) \\$\\h*([\\d.,]+[KMBT]?)(\\h*\\(\\+\\$\\h*[\\d.,]+[KMBT]?\\h*tax\\))?\\.?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern YOU_SOLD = Pattern.compile(
             "^.*[Ss]old.*for \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SELL_AMOUNT = Pattern.compile(
+            "^\\$\\h*([\\d.,]+[KMBT]?)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAY_CMD = Pattern.compile(
             "^pay (\\.?\\w{2,16}) ([\\d.,]+[KMBT]?)$", Pattern.CASE_INSENSITIVE);
 
@@ -168,6 +170,8 @@ public class BitcoinClient implements ClientModInitializer {
                 if (outPay.matches()) netProfit -= parseMoney(outPay.group(2));
                 Matcher sold = YOU_SOLD.matcher(line);
                 if (sold.matches()) netProfit += parseMoney(sold.group(1));
+                Matcher sellAmt = SELL_AMOUNT.matcher(line);
+                if (sellAmt.matches()) netProfit += parseMoney(sellAmt.group(1));
             }
         });
 
@@ -177,7 +181,7 @@ public class BitcoinClient implements ClientModInitializer {
             if (pc.matches()) {
                 pendingPayName = pc.group(1);
                 pendingPayAmount = pc.group(2);
-                pendingPayCommand = "/" + command;
+                pendingPayCommand = command;
                 pendingPayRequested = true;
                 return false;
             }
