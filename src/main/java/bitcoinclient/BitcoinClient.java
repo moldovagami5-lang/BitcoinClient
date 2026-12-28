@@ -78,6 +78,11 @@ public class BitcoinClient implements ClientModInitializer {
     public static boolean payConfirmOn = false;
     public static double netProfit = 0;
 
+    private static boolean pendingPayRequested = false;
+    private static String pendingPayName = "";
+    private static String pendingPayAmount = "";
+    private static String pendingPayCommand = "";
+
     private static boolean menuKeyWasDown = false;
     private static boolean freelookKeyWasDown = false;
     private static boolean jumpKeyWasDown = false;
@@ -170,10 +175,10 @@ public class BitcoinClient implements ClientModInitializer {
             if (!payConfirmOn) return true;
             Matcher pc = PAY_CMD.matcher(command.trim());
             if (pc.matches()) {
-                String name = pc.group(1);
-                String amount = pc.group(2);
-                MinecraftClient client = MinecraftClient.getInstance();
-                client.setScreen(new PayConfirmScreen(name, amount, "/" + command));
+                pendingPayName = pc.group(1);
+                pendingPayAmount = pc.group(2);
+                pendingPayCommand = "/" + command;
+                pendingPayRequested = true;
                 return false;
             }
             return true;
@@ -206,6 +211,7 @@ public class BitcoinClient implements ClientModInitializer {
             checkHealthHunger(client);
             checkPotionEnding(client);
             updateTitleCoins(client);
+            checkPendingPay(client);
         });
 
         HudElementRegistry.addLast(Identifier.of("bitcoinclient", "minimap"),
@@ -507,6 +513,14 @@ public class BitcoinClient implements ClientModInitializer {
         int half = font.getWidth(text) / 2 + 6;
         ctx.fill(x - half, y, x + half, y + 11, 0xA0101010);
         ctx.drawCenteredTextWithShadow(font, text, x, y + 2, color);
+    }
+
+    private static void checkPendingPay(MinecraftClient client) {
+        if (!pendingPayRequested) return;
+        if (client.currentScreen == null) {
+            client.setScreen(new PayConfirmScreen(pendingPayName, pendingPayAmount, pendingPayCommand));
+            pendingPayRequested = false;
+        }
     }
 
     private static void renderMinimap(DrawContext ctx) {
