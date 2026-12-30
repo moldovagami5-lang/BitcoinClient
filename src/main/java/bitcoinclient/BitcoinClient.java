@@ -79,6 +79,7 @@ public class BitcoinClient implements ClientModInitializer {
     public static double netProfit = 0;
 
     private static boolean pendingPayRequested = false;
+    public static boolean bypassNextPayConfirm = false;
     private static String pendingPayName = "";
     private static String pendingPayAmount = "";
     private static String pendingPayCommand = "";
@@ -130,6 +131,8 @@ public class BitcoinClient implements ClientModInitializer {
             "^.*[Ss]old.*for \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SELL_AMOUNT = Pattern.compile(
             "^\\$\\h*([\\d.,]+[KMBT]?)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern YOU_BOUGHT = Pattern.compile(
+            "^You bought .* for \\$\\h*([\\d.,]+[KMBT]?)\\.?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAY_CMD = Pattern.compile(
             "^pay (\\.?\\w{2,16}) ([\\d.,]+[KMBT]?)$", Pattern.CASE_INSENSITIVE);
 
@@ -172,10 +175,16 @@ public class BitcoinClient implements ClientModInitializer {
                 if (sold.matches()) netProfit += parseMoney(sold.group(1));
                 Matcher sellAmt = SELL_AMOUNT.matcher(line);
                 if (sellAmt.matches()) netProfit += parseMoney(sellAmt.group(1));
+                Matcher bought = YOU_BOUGHT.matcher(line);
+                if (bought.matches()) netProfit -= parseMoney(bought.group(1));
             }
         });
 
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
+            if (bypassNextPayConfirm) {
+                bypassNextPayConfirm = false;
+                return true;
+            }
             if (!payConfirmOn) return true;
             Matcher pc = PAY_CMD.matcher(command.trim());
             if (pc.matches()) {
