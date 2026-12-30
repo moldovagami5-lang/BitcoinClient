@@ -29,6 +29,7 @@ public class PayConfirmScreen extends Screen {
                 Text.literal("Accept").formatted(Formatting.GREEN),
                 b -> {
                     MinecraftClient client = MinecraftClient.getInstance();
+                    BitcoinClient.bypassNextPayConfirm = true;
                     if (client.player != null && client.player.networkHandler != null) {
                         client.player.networkHandler.sendChatCommand(fullCommand);
                     }
